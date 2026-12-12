@@ -201,6 +201,8 @@ section{padding:var(--s5) var(--pad)}
 .quantity-control{max-width:9rem}
 .subtotal{font-size:.9rem}
 .subtotal strong{font-weight:700}
+.retail-minimum{color:#a32416;font-size:.88rem;font-weight:700;line-height:1.4}
+.retail-minimum[hidden]{display:none}
 .retail-note{color:rgba(36,22,15,.7);font-size:.75rem;line-height:1.35}
 .product-offer{padding:.55rem .75rem;border-left:3px solid var(--orange);border-radius:0 8px 8px 0;background:rgba(255,212,59,.25);font-size:.9rem}
 .stock-status{padding:.45rem .65rem;border-radius:8px;background:rgba(224,74,18,.12);color:#a32416;font-weight:700}

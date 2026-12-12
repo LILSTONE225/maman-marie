@@ -20,6 +20,7 @@ Puis ouvrir http://localhost:8080.
 - Les styles sont dans `assets/css/styles.css` et les interactions dans `assets/js/main.js`.
 
 Les numéros de téléphone doivent être écrits uniquement avec des chiffres et l'indicatif pays. Les commandes WhatsApp ouvrent une conversation avec la vendeuse; le site ne traite pas de paiement.
+Les commandes au détail nécessitent un sous-total minimum de 500 FCFA. Le bouton WhatsApp reste bloqué et affiche un avertissement tant que ce minimum n'est pas atteint.
 
 ## Publication
 

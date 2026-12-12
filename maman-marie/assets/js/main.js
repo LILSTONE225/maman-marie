@@ -119,6 +119,7 @@
     /* ---------- Produits ---------- */
     var esc = function (s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; };
     var formatPrice = function (price) { return new Intl.NumberFormat("fr-FR").format(price) + " FCFA"; };
+    var minimumRetailOrder = 500;
     var getVariant = function (product, id) {
       return product.variants && product.variants.filter(function (variant) { return variant.id === id; })[0];
     };
@@ -187,6 +188,7 @@
         ? '<div class="retail-price"><span>Prix unitaire de détail</span><strong data-retail-price>' + formatPrice(unitPrice) + '</strong></div>' +
           '<label class="quantity-control"><span>Quantité (unités)</span><input data-quantity type="number" min="1" step="1" value="1" inputmode="numeric" aria-label="Quantité en unités de ' + esc(p.name) + '"></label>' +
           '<p class="subtotal" aria-live="polite">Sous-total : <strong data-subtotal>' + formatPrice(unitPrice) + '</strong></p>' +
+          '<p class="retail-minimum" data-retail-minimum role="alert" hidden>Minimum de commande au détail : ' + formatPrice(minimumRetailOrder) + '. Augmentez la quantité pour continuer.</p>' +
           '<p class="retail-note">Prix de détail à l’unité, hors prix de gros.</p>'
         : '<span class="price">Prix sur demande</span>';
       var orderPricing = hasWholesale
@@ -258,11 +260,17 @@
           if (!validAmount) {
             order.setAttribute("aria-disabled", "true");
             order.dataset.invalidOrder = "true";
+            order.href = "#";
+            order.removeAttribute("target");
             return;
           }
           delete order.dataset.invalidOrder;
           order.removeAttribute("aria-disabled");
-          if (waNum) order.href = waLink(orderMessage(product, variant, 1, wholesaleAmount));
+          if (waNum) {
+            order.href = waLink(orderMessage(product, variant, 1, wholesaleAmount));
+            order.target = "_blank";
+            order.rel = "noopener noreferrer";
+          }
           return;
         }
       }
@@ -270,9 +278,15 @@
       var unitPrice = variant ? variant.retailPrice : product.price;
       var quantity = Number(quantityInput.value);
       var validQuantity = Number.isSafeInteger(quantity) && quantity > 0;
+      var subtotal = validQuantity ? unitPrice * quantity : 0;
+      var belowMinimum = validQuantity && subtotal < minimumRetailOrder;
+      var minimumNotice = $("[data-retail-minimum]", card);
+      if (minimumNotice) minimumNotice.hidden = !belowMinimum;
       if (select && !variant) {
         order.setAttribute("aria-disabled", "true");
         order.dataset.invalidOrder = "true";
+        order.href = "#";
+        order.removeAttribute("target");
         return;
       }
 
@@ -286,12 +300,25 @@
       if (!validQuantity) {
         order.setAttribute("aria-disabled", "true");
         order.dataset.invalidOrder = "true";
+        order.href = "#";
+        order.removeAttribute("target");
+        return;
+      }
+      if (belowMinimum) {
+        order.setAttribute("aria-disabled", "true");
+        order.dataset.invalidOrder = "true";
+        order.href = "#";
+        order.removeAttribute("target");
         return;
       }
 
       delete order.dataset.invalidOrder;
       order.removeAttribute("aria-disabled");
-      if (waNum) order.href = waLink(orderMessage(product, variant, quantity));
+      if (waNum) {
+        order.href = waLink(orderMessage(product, variant, quantity));
+        order.target = "_blank";
+        order.rel = "noopener noreferrer";
+      }
     };
 
     var grid = $("#grid"), empty = $("#empty"), count = $("#count");
@@ -315,6 +342,7 @@
       if (featuredProducts[i].id === "croquettes") $("[data-product-name]", card).textContent = featuredProducts[i].name;
       card.setAttribute("aria-hidden", "true");
       card.inert = true;
+      updateProductCard(card);
       observe(card);
     });
 
@@ -401,7 +429,11 @@
       var list = cfg.products.filter(function (p) { return cat === "all" || p.cat === cat; });
       grid.style.minHeight = grid.offsetHeight + "px"; /* évite le saut de grille */
       grid.innerHTML = list.map(function (p) { return '<li>' + cardHTML(p) + '</li>'; }).join("");
-      $$(".card", grid).forEach(function (c, i) { c.style.transitionDelay = i * 60 + "ms"; observe(c); });
+      $$(".card", grid).forEach(function (c, i) {
+        c.style.transitionDelay = i * 60 + "ms";
+        updateProductCard(c);
+        observe(c);
+      });
       empty.hidden = list.length > 0;
       count.textContent = list.length + " collation(s) affichée(s)";
       requestAnimationFrame(function () { grid.style.minHeight = ""; });
