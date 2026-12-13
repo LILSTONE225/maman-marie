@@ -9,10 +9,15 @@
   var CATS = [["croustillant", "Croustillant"], ["graines", "Graines"], ["maison", "Maison"]];
   var IMG_RE = /^(assets\/img\/[\w.-]+|https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/site-images\/[\w\/.-]+)$/i;
   var sb = null, cfg = null, dirty = false, busy = false, timer = null, defaults = null, tab = "catalogue", legalSig = {};
-  var TABS = [["catalogue", "Catalogue"], ["textes", "Textes"], ["sections", "Sections et apparence"], ["images", "Images"], ["contacts", "Contacts"], ["legal", "Légal"]];
+  var TABS = [["catalogue", "Catalogue"], ["textes", "Textes"], ["sections", "Sections et apparence"], ["images", "Images"], ["contacts", "Contacts"], ["legal", "Légal"], ["orders", "Commandes WhatsApp"]];
   var SEC_LABELS = { accueil: "Accueil", ruban: "Ruban de produits", selection: "Sélection (carrousel)", collations: "Nos collations", univers: "Notre univers", contact: "Contact" };
   var THEME_DEFAULTS = { orange: "#ff5a1f", yellow: "#ffd43b", cocoa: "#24160f", cream: "#fff4d6", orangeDark: "#e04a12" };
   var THEME_LABELS = { orange: "Orange", yellow: "Jaune", cocoa: "Cacao", cream: "Crème", orangeDark: "Orange sombre" };
+  var ORDER_STATUSES = [
+    ["pending", "En attente"], ["confirmed", "Confirmée"], ["preparing", "En préparation"],
+    ["ready", "Prête / expédiée"], ["delivered", "Livrée / terminée"], ["cancelled", "Annulée"]
+  ];
+  var PAYMENT_STATUSES = [["unpaid", "Non payé"], ["paid", "Payé"]];
 
   function h(tag, attrs) {
     var e = document.createElement(tag);
@@ -301,13 +306,168 @@
     var tabs = h("div", { class: "tabs", role: "tablist", "aria-label": "Rubriques" }, TABS.map(function (t) {
       return h("button", { type: "button", role: "tab", "aria-selected": String(t[0] === tab), class: "small" + (t[0] === tab ? " primary" : ""), onclick: function () { tab = t[0]; render(); } }, t[1]);
     }));
-    var panels = { catalogue: tabCatalogue, textes: tabTexts, sections: tabSections, images: tabImages, contacts: tabContacts, legal: tabLegal };
+    var panels = { catalogue: tabCatalogue, textes: tabTexts, sections: tabSections, images: tabImages, contacts: tabContacts, legal: tabLegal, orders: tabOrders };
     root.replaceChildren(bar, h("main", {}, tabs,
       h("div", { id: "errors", class: "errors", role: "alert", tabindex: "-1", hidden: true }), panels[tab]()));
   }
   function tabContacts() {
     return h("section", { class: "card" }, h("h2", {}, "Contacts"),
       h("div", { class: "grid" }, text(cfg, "phoneCall", "Téléphone (chiffres + indicatif)", { max: 15 }), text(cfg, "phoneWhatsapp", "WhatsApp (chiffres + indicatif)", { max: 15 })));
+  }
+  function formatOrderDate(value) {
+    var date = new Date(value);
+    return isNaN(date.getTime()) ? "Date inconnue" : date.toLocaleString("fr-FR");
+  }
+  function formatOrderTotal(value) {
+    return new Intl.NumberFormat("fr-FR").format(value) + " FCFA";
+  }
+  function updateOrder(order, changes, reloadOrders) {
+    return run("Mise à jour de la commande", function () {
+      return sb.from("orders").update(changes).eq("id", order.id).select("id").maybeSingle().then(function (r) {
+        if (r.error) throw r.error;
+        if (!r.data) throw userError("Commande introuvable ou accès refusé.");
+        say("Commande mise à jour.");
+        return true;
+      });
+    }).then(function () { reloadOrders(); });
+  }
+  function printOrderReceipt(order) {
+    if (order.payment_status !== "paid" || !order.paid_at) {
+      say("Le reçu PDF est disponible après avoir marqué le paiement comme payé.", true);
+      return;
+    }
+    var receipt = document.getElementById("receipt-print");
+    receipt.replaceChildren(
+      h("h1", {}, "Les collations de Maman Tokpa"),
+      h("h2", {}, "Reçu de commande"),
+      h("p", {}, "N° de reçu : " + order.id),
+      h("p", {}, "Date de commande : " + formatOrderDate(order.created_at)),
+      h("p", {}, "Paiement enregistré le : " + formatOrderDate(order.paid_at)),
+      h("hr"),
+      h("p", {}, "Client : " + (order.customer_name || "Non renseigné")),
+      h("p", {}, "WhatsApp : " + (order.customer_phone || "Non renseigné")),
+      h("h3", {}, "Articles commandés"),
+      h("pre", { class: "receipt-items" }, order.items),
+      h("p", { class: "receipt-total" }, "Total payé : " + formatOrderTotal(order.total_cfa)),
+      h("p", {}, "Paiement marqué comme payé dans l’espace propriétaire.")
+    );
+    window.print();
+  }
+  function orderCard(order, reloadOrders) {
+    var status = h("select", { "aria-label": "Statut de la commande " + order.id });
+    ORDER_STATUSES.forEach(function (item) { status.appendChild(h("option", { value: item[0] }, item[1])); });
+    status.value = order.status;
+    status.addEventListener("change", function () { updateOrder(order, { status: status.value }, reloadOrders); });
+
+    var payment = h("select", { "aria-label": "Paiement de la commande " + order.id });
+    PAYMENT_STATUSES.forEach(function (item) { payment.appendChild(h("option", { value: item[0] }, item[1])); });
+    payment.value = order.payment_status;
+    payment.addEventListener("change", function () {
+      var paid = payment.value === "paid";
+      updateOrder(order, { payment_status: payment.value, paid_at: paid ? new Date().toISOString() : null }, reloadOrders);
+    });
+
+    return h("article", { class: "card order-card" },
+      h("div", { class: "order-heading" },
+        h("h3", {}, "Commande #" + order.id),
+        h("time", { datetime: order.created_at }, formatOrderDate(order.created_at))),
+      h("div", { class: "order-details" },
+        h("div", {}, h("span", { class: "order-label" }, "Client"), h("p", {}, order.customer_name || "Non renseigné")),
+        h("div", {}, h("span", { class: "order-label" }, "WhatsApp"), h("p", {}, order.customer_phone || "Non renseigné")),
+        h("div", {}, h("span", { class: "order-label" }, "Articles / détails"), h("pre", { class: "order-items" }, order.items)),
+        h("div", {}, h("span", { class: "order-label" }, "Montant"), h("p", {}, formatOrderTotal(order.total_cfa)))),
+      h("div", { class: "grid order-controls" },
+        field("Statut", status), field("Paiement", payment)),
+      h("div", { class: "row" },
+        order.payment_status === "paid"
+          ? h("button", { type: "button", class: "small primary", onclick: function () { printOrderReceipt(order); } }, "Imprimer / enregistrer le reçu PDF")
+          : h("span", { class: "payment-note" }, "Le reçu PDF sera disponible après confirmation du paiement.")));
+  }
+  function tabOrders() {
+    var customer = h("input", { type: "text", maxlength: "120", autocomplete: "name" });
+    var phone = h("input", { type: "tel", maxlength: "30", autocomplete: "tel" });
+    var items = h("textarea", { maxlength: "4000", rows: "5", required: true });
+    var total = h("input", { type: "number", min: "1", step: "1", inputmode: "numeric", required: true });
+    var list = h("div", { class: "orders-list", "aria-live": "polite" });
+    var pageSize = 100, offset = 0, loadingOrders = false;
+    var moreButton = h("button", { type: "button", class: "small", hidden: true, onclick: function () { loadOrders(false); } }, "Charger les commandes suivantes");
+    function loadOrders(reset) {
+      if (loadingOrders) return;
+      if (reset) {
+        offset = 0;
+        list.replaceChildren(h("p", {}, "Chargement des commandes…"));
+      }
+      loadingOrders = true;
+      moreButton.disabled = true;
+      sb.from("orders")
+        .select("id,created_at,customer_name,customer_phone,items,total_cfa,status,payment_status,paid_at")
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(offset, offset + pageSize - 1)
+        .then(function (r) {
+          if (r.error) throw r.error;
+          if (reset) list.replaceChildren();
+          if (!r.data.length && offset === 0) list.replaceChildren(h("p", {}, "Aucune commande enregistrée."));
+          else r.data.forEach(function (order) { list.appendChild(orderCard(order, function () { loadOrders(true); })); });
+          offset += r.data.length;
+          moreButton.hidden = r.data.length < pageSize;
+          loadingOrders = false;
+          moreButton.disabled = false;
+        })
+        .catch(function (e) {
+          var message = e.message || "erreur inconnue.";
+          if (e.code === "PGRST205" || e.code === "42P01") {
+            message = "La table des commandes n’existe pas encore. Exécutez supabase/migrations/20261213000000_orders.sql dans le SQL Editor de Supabase.";
+          }
+          list.replaceChildren(h("p", { class: "errors", role: "alert" }, "Chargement des commandes impossible : " + message));
+          moreButton.hidden = true;
+          loadingOrders = false;
+          moreButton.disabled = false;
+        });
+    }
+    var form = h("form", { class: "card", onsubmit: function (event) {
+      event.preventDefault();
+      var customerName = customer.value.trim();
+      var customerPhone = phone.value.trim();
+      var orderItems = items.value.trim();
+      var amount = Number(total.value);
+      var digits = customerPhone.replace(/\D/g, "");
+      if (!orderItems) return say("Saisissez les articles et détails de la commande.", true);
+      if (!Number.isSafeInteger(amount) || amount <= 0) return say("Le montant doit être un nombre entier supérieur à zéro.", true);
+      if (customerPhone && (digits.length < 8 || digits.length > 15 || !/^[+0-9 ()-]+$/.test(customerPhone))) {
+        return say("Le numéro WhatsApp doit contenir 8 à 15 chiffres.", true);
+      }
+      var newOrder = {
+        customer_name: customerName || null,
+        customer_phone: customerPhone || null,
+        items: orderItems,
+        total_cfa: amount,
+        status: "pending",
+        payment_status: "unpaid"
+      };
+      run("Enregistrement de la commande", function () {
+        return sb.from("orders").insert(newOrder).select("id").single().then(function (r) {
+          if (r.error) throw r.error;
+          say("Commande enregistrée comme « En attente ».");
+          form.reset();
+          loadOrders(true);
+          return true;
+        });
+      });
+    } },
+      h("h3", {}, "Ajouter une commande reçue sur WhatsApp"),
+      h("p", {}, "Les commandes WhatsApp ne sont pas importées automatiquement : saisissez ici les détails convenus avec le client."),
+      h("div", { class: "grid" },
+        field("Nom du client (facultatif)", customer),
+        field("Téléphone WhatsApp (facultatif)", phone),
+        field("Montant total (FCFA)", total)),
+      field("Articles et détails de la commande", items),
+      h("div", { class: "row" }, h("button", { type: "submit", class: "primary" }, "Enregistrer la commande")));
+    var panel = h("div", {}, h("h2", {}, "Commandes WhatsApp"), form,
+      h("p", {}, "Les commandes les plus récentes s’affichent en premier. Les reçus PDF sont disponibles uniquement pour les paiements marqués « Payé »."),
+      list, h("div", { class: "row" }, moreButton));
+    loadOrders(true);
+    return panel;
   }
   function tabCatalogue() {
     return h("div", {}, h("h2", {}, "Catalogue"),
