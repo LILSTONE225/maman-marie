@@ -337,21 +337,55 @@
       return;
     }
     var receipt = document.getElementById("receipt-print");
+    var logoSrc = cfg.images && window.MMContent.IMG_RE.test(cfg.images.logo || "")
+      ? cfg.images.logo
+      : "assets/img/logo.png";
+    if (!/^https?:\/\//.test(logoSrc)) logoSrc = "../" + logoSrc;
     receipt.replaceChildren(
-      h("h1", {}, "Les collations de Maman Tokpa"),
-      h("h2", {}, "Reçu de commande"),
-      h("p", {}, "N° de reçu : " + order.id),
-      h("p", {}, "Date de commande : " + formatOrderDate(order.created_at)),
-      h("p", {}, "Paiement enregistré le : " + formatOrderDate(order.paid_at)),
-      h("hr"),
-      h("p", {}, "Client : " + (order.customer_name || "Non renseigné")),
-      h("p", {}, "WhatsApp : " + (order.customer_phone || "Non renseigné")),
-      h("h3", {}, "Articles commandés"),
-      h("pre", { class: "receipt-items" }, order.items),
-      h("p", { class: "receipt-total" }, "Total payé : " + formatOrderTotal(order.total_cfa)),
-      h("p", {}, "Paiement marqué comme payé dans l’espace propriétaire.")
+      h("header", { class: "receipt-header" },
+        h("img", { class: "receipt-logo", src: logoSrc, alt: "Logo des collations de Maman Tokpa" }),
+        h("div", { class: "receipt-brand" },
+          h("p", { class: "receipt-kicker" }, "Les collations de"),
+          h("h1", {}, "Maman Tokpa"),
+          h("p", {}, "Abidjan · Côte d’Ivoire")),
+        h("span", { class: "receipt-badge" }, "Paiement confirmé")),
+      h("section", { class: "receipt-heading" },
+        h("p", { class: "receipt-kicker" }, "Reçu de paiement"),
+        h("h2", {}, "Merci pour votre commande !")),
+      h("section", { class: "receipt-meta" },
+        h("div", {}, h("span", {}, "Référence"), h("strong", {}, "#" + order.id)),
+        h("div", {}, h("span", {}, "Date de commande"), h("strong", {}, formatOrderDate(order.created_at))),
+        h("div", {}, h("span", {}, "Paiement reçu"), h("strong", {}, formatOrderDate(order.paid_at)))),
+      h("section", { class: "receipt-customer" },
+        h("h3", {}, "Client"),
+        h("p", {}, order.customer_name || "Non renseigné"),
+        h("p", { class: "receipt-phone" }, "WhatsApp : " + (order.customer_phone || "Non renseigné"))),
+      h("section", { class: "receipt-items-card" },
+        h("h3", {}, "Articles commandés"),
+        h("pre", { class: "receipt-items" }, order.items)),
+      h("div", { class: "receipt-total" },
+        h("span", {}, "Total payé"),
+        h("strong", {}, formatOrderTotal(order.total_cfa))),
+      h("footer", { class: "receipt-footer" },
+        h("strong", {}, "Merci de soutenir une entreprise locale !"),
+        h("p", {}, "Les collations de Maman Tokpa · Abidjan, Côte d’Ivoire"),
+        h("p", {}, "Votre confiance est notre plus belle récompense."))
     );
-    window.print();
+    var logo = receipt.querySelector(".receipt-logo");
+    if (logo.complete) {
+      if (!logo.naturalWidth) {
+        say("Le logo n’a pas pu être chargé. Le reçu sera imprimé sans logo.", true);
+        logo.remove();
+      }
+      window.print();
+      return;
+    }
+    logo.addEventListener("load", function () { window.print(); }, { once: true });
+    logo.addEventListener("error", function () {
+      say("Le logo n’a pas pu être chargé. Le reçu sera imprimé sans logo.", true);
+      logo.remove();
+      window.print();
+    }, { once: true });
   }
   function orderCard(order, reloadOrders) {
     var status = h("select", { "aria-label": "Statut de la commande " + order.id });
