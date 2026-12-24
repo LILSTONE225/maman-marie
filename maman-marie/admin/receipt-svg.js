@@ -26,6 +26,10 @@
     return /^#[0-9a-f]{6}$/i.test(value || "") ? value : defaults[key];
   }
 
+  function channel(value, start) {
+    return (parseInt(value.slice(start, start + 2), 16) / 255).toFixed(4);
+  }
+
   function wrap(value, maxCharacters) {
     var lines = [];
     String(value == null ? "" : value).replace(/\r/g, "").split("\n").forEach(function (paragraph) {
@@ -82,6 +86,9 @@
     if (!options || !/^data:image\/[a-z0-9.+-]+;base64,/i.test(options.logoDataUri || "")) {
       throw new Error("Le logo doit être intégré au reçu SVG.");
     }
+    if (!/^data:image\/[a-z0-9.+-]+;base64,/i.test(options.qrDataUri || "")) {
+      throw new Error("Le code QR du site doit être intégré au reçu SVG.");
+    }
 
     var theme = options.theme || {};
     var orange = color(theme, "orange");
@@ -89,11 +96,15 @@
     var cocoa = color(theme, "cocoa");
     var cream = color(theme, "cream");
     var orangeDark = color(theme, "orangeDark");
+    var qrColorMatrix = "0 0 0 0 " + channel(cocoa, 1) +
+      " 0 0 0 0 " + channel(cocoa, 3) +
+      " 0 0 0 0 " + channel(cocoa, 5) +
+      " -0.329 -0.646 -0.125 1 0";
     var reference = "#" + String(order.id == null ? "" : order.id);
     var customerName = order.customer_name || "Client non renseigné";
     var itemLines = wrap(order.items, 84);
-    if (itemLines.length > 3) {
-      throw new Error("Les articles dépassent la capacité du reçu imprimable. Réduisez leur description avant le téléchargement.");
+    if (itemLines.length > 5) {
+      throw new Error("Les articles dépassent les 5 lignes disponibles sur le reçu imprimable.");
     }
 
     var amount = new Intl.NumberFormat("fr-FR").format(order.total_cfa);
@@ -104,9 +115,10 @@
       "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
       "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"187.9mm\" height=\"112.2mm\" viewBox=\"0 0 710 424\" role=\"img\" aria-labelledby=\"receipt-title receipt-desc\">",
       "<title id=\"receipt-title\">" + escapeXml("Reçu de paiement " + reference + " — Les collations de Maman Tokpa") + "</title>",
-      "<desc id=\"receipt-desc\">Reçu de paiement rectangulaire au format imprimé 187,9 × 112,2 mm, avec les coordonnées, le client, les articles et le total payé.</desc>",
+      "<desc id=\"receipt-desc\">Reçu de paiement rectangulaire au format imprimé 187,9 × 112,2 mm, avec le client, les articles, le total payé et le QR WhatsApp du site.</desc>",
       "<defs>",
       "<clipPath id=\"receipt-logo-clip\"><circle cx=\"177\" cy=\"43\" r=\"19\"/></clipPath>",
+      "<filter id=\"receipt-qr-colorize\" color-interpolation-filters=\"sRGB\"><feColorMatrix type=\"matrix\" values=\"" + qrColorMatrix + "\"/></filter>",
       "</defs>",
       "<rect width=\"710\" height=\"424\" fill=\"" + cream + "\"/>",
       "<rect x=\"1.5\" y=\"1.5\" width=\"707\" height=\"421\" fill=\"#fffaf0\" stroke=\"" + orange + "\" stroke-width=\"3\"/>",
@@ -138,20 +150,19 @@
       text(140, 264, customerPhone, 12, cocoa, 500, "start", "", 215, true),
       text(385, 264, "Date commande :", 12, cocoa, 500, "start", "", 100, true),
       text(489, 264, options.orderDate, 11, cocoa, 500, "start", "", 166, true),
-      text(55, 291, "Articles / détails :", 12, cocoa, 500, "start", "", 100, true)
+      text(55, 283, "Articles / détails :", 12, cocoa, 500, "start", "", 100, true)
     ];
 
     itemLines.forEach(function (line, index) {
-      svg.push(text(162, 291 + index * 14, line, 11, cocoa, 400, "start", "", 492, true));
+      svg.push(text(162, 283 + index * 10, line, 10, cocoa, 400, "start", "", 492, true));
     });
     svg.push(
-      dottedLine(55, 655, 327, "#8f8170"),
+      dottedLine(55, 518, 327, "#8f8170"),
       "<rect x=\"55\" y=\"344\" width=\"242\" height=\"40\" fill=\"#fffaf0\" stroke=\"" + orangeDark + "\" stroke-width=\"2\"/>",
       "<rect x=\"55\" y=\"344\" width=\"58\" height=\"40\" fill=\"" + orangeDark + "\"/>",
       text(84, 369, "FCFA", 10, cream, 700, "middle", "0.2"),
       text(123, 370, amount, 15, cocoa, 700, "start", "", 162),
-      "<line x1=\"480\" y1=\"355\" x2=\"655\" y2=\"355\" stroke=\"" + cocoa + "\" stroke-width=\"1.5\"/>",
-      text(567, 375, "Signature / cachet", 12, cocoa, 500, "middle", "", 175, true),
+      "<image href=\"" + escapeXml(options.qrDataUri) + "\" x=\"535\" y=\"327\" width=\"68\" height=\"68\" preserveAspectRatio=\"xMidYMid meet\" filter=\"url(#receipt-qr-colorize)\" role=\"img\" aria-label=\"QR WhatsApp du site\"><title>QR WhatsApp du site</title></image>",
       "<line x1=\"2\" y1=\"396\" x2=\"708\" y2=\"396\" stroke=\"" + yellow + "\" stroke-width=\"3\"/>",
       text(355, 414, "MERCI POUR VOTRE CONFIANCE", 11, cocoa, 700, "middle", "1", 340)
     );

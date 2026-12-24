@@ -331,16 +331,16 @@
       });
     }).then(function () { reloadOrders(); });
   }
-  function loadReceiptLogo(src) {
+  function loadReceiptImage(src, label) {
     return window.fetch(src).then(function (response) {
-      if (!response.ok) throw userError("Chargement du logo impossible (HTTP " + response.status + ").");
+      if (!response.ok) throw userError("Chargement de " + label + " impossible (HTTP " + response.status + ").");
       return response.blob();
     }).then(function (blob) {
-      if (!/^image\//.test(blob.type || "")) throw userError("Le logo chargé n’est pas une image compatible.");
+      if (!/^image\//.test(blob.type || "")) throw userError("Le fichier " + label + " n’est pas une image compatible.");
       return new Promise(function (resolve, reject) {
         var reader = new FileReader();
         reader.onload = function () { resolve(reader.result); };
-        reader.onerror = function () { reject(userError("Lecture du logo impossible.")); };
+        reader.onerror = function () { reject(userError("Lecture de " + label + " impossible.")); };
         reader.readAsDataURL(blob);
       });
     });
@@ -353,11 +353,19 @@
     var logoSrc = cfg.images && window.MMContent.IMG_RE.test(cfg.images.logo || "")
       ? cfg.images.logo
       : "assets/img/logo.png";
+    var qrSrc = cfg.images && window.MMContent.IMG_RE.test(cfg.images["pied.qr.image"] || "")
+      ? cfg.images["pied.qr.image"]
+      : "assets/img/whatsapp-qr.jpeg";
     if (!/^https?:\/\//.test(logoSrc)) logoSrc = "../" + logoSrc;
+    if (!/^https?:\/\//.test(qrSrc)) qrSrc = "../" + qrSrc;
     return run("Téléchargement du reçu SVG", function () {
-      return loadReceiptLogo(logoSrc).then(function (logoDataUri) {
+      return Promise.all([
+        loadReceiptImage(logoSrc, "le logo"),
+        loadReceiptImage(qrSrc, "le code QR")
+      ]).then(function (images) {
         var svg = window.MMReceiptSVG.create(order, {
-          logoDataUri: logoDataUri,
+          logoDataUri: images[0],
+          qrDataUri: images[1],
           theme: cfg.theme,
           phoneCall: cfg.phoneCall,
           phoneWhatsapp: cfg.phoneWhatsapp,
