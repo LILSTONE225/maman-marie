@@ -9,11 +9,12 @@
 
     /* ---------- Transition du logo d'intro vers la navigation ---------- */
     var intro = $("#intro");
-    if (intro && !root.classList.contains("no-intro") && !reduce) {
+    var introLogo = intro && $(".intro-content img", intro);
+    if (introLogo && !root.classList.contains("no-intro") && !reduce) {
       window.setTimeout(function () {
         intro.classList.add("intro-settle");
-        var logo = $(".intro-content img", intro), brandLogo = $(".brand-logo");
-        if (!logo || !brandLogo) {
+        var logo = introLogo, brandLogo = $(".brand-logo");
+        if (!brandLogo) {
           intro.classList.add("is-done");
           return;
         }

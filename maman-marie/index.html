@@ -10,17 +10,13 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/styles.css">
-<script>var d=document.documentElement;d.classList.add('js');try{if(sessionStorage.getItem('intro'))d.classList.add('no-intro');else sessionStorage.setItem('intro','1')}catch(e){}</script>
+<script>var d=document.documentElement;d.classList.add('js');try{if(sessionStorage.getItem('intro')||window.matchMedia('(prefers-reduced-motion: reduce)').matches)d.classList.add('no-intro');else{sessionStorage.setItem('intro','1');d.classList.add('intro-active')}}catch(e){if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)d.classList.add('no-intro');else d.classList.add('intro-active')}</script>
 </head>
 <body>
 <a class="skip" href="#main">Aller au contenu</a>
-<div class="intro" id="intro" aria-hidden="true">
-  <div class="intro-content">
-    <img data-img="logo" src="assets/img/logo.png" alt="">
-    <p data-c="intro.tagline" class="intro-tagline">Les collations qui font plaisir</p>
-    <div class="intro-loader"><span></span></div>
-    <p class="intro-loading">Préparation de vos envies gourmandes<span class="loading-dots"></span></p>
-  </div>
+<div class="intro" id="intro" aria-hidden="false">
+  <video class="intro-video" id="intro-video" muted playsinline preload="none" poster="assets/img/logo.png" aria-hidden="true"></video>
+  <button class="intro-skip" id="intro-skip" type="button">Passer l’introduction</button>
 </div>
 <div class="progress" id="progress" aria-hidden="true"></div>
 
@@ -142,6 +138,7 @@
 </footer>
 <button class="totop" id="totop" aria-label="Retour en haut de page" hidden>↑</button>
 
+<script src="assets/js/intro.js"></script>
 <script src="assets/js/config.js"></script>
 <script src="assets/js/env.js"></script>
 <script src="assets/js/content.js"></script>
