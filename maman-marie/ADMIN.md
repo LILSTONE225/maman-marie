@@ -28,7 +28,7 @@ Commit + push sur `main` : le workflow existant publie `maman-marie/` (admin inc
 Rubriques : Catalogue, Textes (34 textes du site), Sections et apparence (ordre, visibilité, 5 couleurs officielles), Images (logo, visuels, QR), Contacts, Légal (vide par défaut : vos textes validés uniquement), Commandes WhatsApp.
 Modifier → cliquer sur « Enregistrer » (sauvegarde le brouillon privé et affiche « Brouillon enregistré ») → « Aperçu du brouillon » → « Publier » (met réellement les changements en ligne). L'aperçu et la publication restent désactivés tant qu'il y a des modifications non enregistrées. L'enregistrement seul ne modifie pas encore le site public. Historique : restaurer charge une version dans le brouillon, puis Publier la remet en ligne.
 
-Dans « Commandes WhatsApp », recopier manuellement les commandes reçues, puis mettre à jour leur statut et le paiement. Le site ne lit pas automatiquement les conversations WhatsApp. Après avoir vérifié et marqué un paiement comme « Payé », choisir « Imprimer / enregistrer le reçu PDF » puis sélectionner « Enregistrer au format PDF » dans la fenêtre d'impression du navigateur.
+Dans « Commandes WhatsApp », recopier manuellement les commandes reçues, puis mettre à jour leur statut et le paiement. Le site ne lit pas automatiquement les conversations WhatsApp. Après avoir vérifié et marqué un paiement comme « Payé », choisir « Télécharger le reçu SVG ». Le fichier carré inclut le logo intégré, la référence, les dates, les coordonnées du client, les articles et le montant payé.
 Sur un projet Supabase déjà configuré, exécuter une seule fois `supabase/migrations/20261213000000_orders.sql` dans le SQL Editor avant d'utiliser cette rubrique.
 
 ## 5. Récupération / retour arrière

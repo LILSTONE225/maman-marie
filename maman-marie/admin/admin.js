@@ -331,61 +331,50 @@
       });
     }).then(function () { reloadOrders(); });
   }
-  function printOrderReceipt(order) {
+  function loadReceiptLogo(src) {
+    return window.fetch(src).then(function (response) {
+      if (!response.ok) throw userError("Chargement du logo impossible (HTTP " + response.status + ").");
+      return response.blob();
+    }).then(function (blob) {
+      if (!/^image\//.test(blob.type || "")) throw userError("Le logo chargé n’est pas une image compatible.");
+      return new Promise(function (resolve, reject) {
+        var reader = new FileReader();
+        reader.onload = function () { resolve(reader.result); };
+        reader.onerror = function () { reject(userError("Lecture du logo impossible.")); };
+        reader.readAsDataURL(blob);
+      });
+    });
+  }
+  function downloadOrderReceiptSvg(order) {
     if (order.payment_status !== "paid" || !order.paid_at) {
-      say("Le reçu PDF est disponible après avoir marqué le paiement comme payé.", true);
+      say("Le reçu SVG est disponible après avoir marqué le paiement comme payé.", true);
       return;
     }
-    var receipt = document.getElementById("receipt-print");
     var logoSrc = cfg.images && window.MMContent.IMG_RE.test(cfg.images.logo || "")
       ? cfg.images.logo
       : "assets/img/logo.png";
     if (!/^https?:\/\//.test(logoSrc)) logoSrc = "../" + logoSrc;
-    receipt.replaceChildren(
-      h("header", { class: "receipt-header" },
-        h("img", { class: "receipt-logo", src: logoSrc, alt: "Logo des collations de Maman Tokpa" }),
-        h("div", { class: "receipt-brand" },
-          h("p", { class: "receipt-kicker" }, "Les collations de"),
-          h("h1", {}, "Maman Tokpa"),
-          h("p", {}, "Abidjan · Côte d’Ivoire")),
-        h("span", { class: "receipt-badge" }, "Paiement confirmé")),
-      h("section", { class: "receipt-heading" },
-        h("p", { class: "receipt-kicker" }, "Reçu de paiement"),
-        h("h2", {}, "Merci pour votre commande !")),
-      h("section", { class: "receipt-meta" },
-        h("div", {}, h("span", {}, "Référence"), h("strong", {}, "#" + order.id)),
-        h("div", {}, h("span", {}, "Date de commande"), h("strong", {}, formatOrderDate(order.created_at))),
-        h("div", {}, h("span", {}, "Paiement reçu"), h("strong", {}, formatOrderDate(order.paid_at)))),
-      h("section", { class: "receipt-customer" },
-        h("h3", {}, "Client"),
-        h("p", {}, order.customer_name || "Non renseigné"),
-        h("p", { class: "receipt-phone" }, "WhatsApp : " + (order.customer_phone || "Non renseigné"))),
-      h("section", { class: "receipt-items-card" },
-        h("h3", {}, "Articles commandés"),
-        h("pre", { class: "receipt-items" }, order.items)),
-      h("div", { class: "receipt-total" },
-        h("span", {}, "Total payé"),
-        h("strong", {}, formatOrderTotal(order.total_cfa))),
-      h("footer", { class: "receipt-footer" },
-        h("strong", {}, "Merci de soutenir une entreprise locale !"),
-        h("p", {}, "Les collations de Maman Tokpa · Abidjan, Côte d’Ivoire"),
-        h("p", {}, "Votre confiance est notre plus belle récompense."))
-    );
-    var logo = receipt.querySelector(".receipt-logo");
-    if (logo.complete) {
-      if (!logo.naturalWidth) {
-        say("Le logo n’a pas pu être chargé. Le reçu sera imprimé sans logo.", true);
-        logo.remove();
-      }
-      window.print();
-      return;
-    }
-    logo.addEventListener("load", function () { window.print(); }, { once: true });
-    logo.addEventListener("error", function () {
-      say("Le logo n’a pas pu être chargé. Le reçu sera imprimé sans logo.", true);
-      logo.remove();
-      window.print();
-    }, { once: true });
+    return run("Téléchargement du reçu SVG", function () {
+      return loadReceiptLogo(logoSrc).then(function (logoDataUri) {
+        var svg = window.MMReceiptSVG.create(order, {
+          logoDataUri: logoDataUri,
+          theme: cfg.theme,
+          phoneWhatsapp: cfg.phoneWhatsapp,
+          orderDate: formatOrderDate(order.created_at),
+          paidDate: formatOrderDate(order.paid_at)
+        });
+        var url = window.URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
+        var reference = String(order.id).replace(/[^a-z0-9_-]/gi, "").slice(0, 32) || "commande";
+        var link = h("a", { href: url, download: "recu-maman-tokpa-" + reference + ".svg" });
+        link.hidden = true;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(function () { window.URL.revokeObjectURL(url); }, 1000);
+        say("Reçu SVG téléchargé.");
+        return true;
+      });
+    });
   }
   function orderCard(order, reloadOrders) {
     var status = h("select", { "aria-label": "Statut de la commande " + order.id });
@@ -414,8 +403,8 @@
         field("Statut", status), field("Paiement", payment)),
       h("div", { class: "row" },
         order.payment_status === "paid"
-          ? h("button", { type: "button", class: "small primary", onclick: function () { printOrderReceipt(order); } }, "Imprimer / enregistrer le reçu PDF")
-          : h("span", { class: "payment-note" }, "Le reçu PDF sera disponible après confirmation du paiement.")));
+          ? h("button", { type: "button", class: "small primary", onclick: function () { downloadOrderReceiptSvg(order); } }, "Télécharger le reçu SVG")
+          : h("span", { class: "payment-note" }, "Le reçu SVG sera disponible après confirmation du paiement.")));
   }
   function tabOrders() {
     var customer = h("input", { type: "text", maxlength: "120", autocomplete: "name" });
@@ -498,7 +487,7 @@
       field("Articles et détails de la commande", items),
       h("div", { class: "row" }, h("button", { type: "submit", class: "primary" }, "Enregistrer la commande")));
     var panel = h("div", {}, h("h2", {}, "Commandes WhatsApp"), form,
-      h("p", {}, "Les commandes les plus récentes s’affichent en premier. Les reçus PDF sont disponibles uniquement pour les paiements marqués « Payé »."),
+      h("p", {}, "Les commandes les plus récentes s’affichent en premier. Les reçus SVG sont disponibles uniquement pour les paiements marqués « Payé »."),
       list, h("div", { class: "row" }, moreButton));
     loadOrders(true);
     return panel;
