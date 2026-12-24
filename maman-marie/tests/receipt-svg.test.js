@@ -22,23 +22,29 @@ function createReceipt(overrides, options) {
     logoDataUri: "data:image/png;base64,AA==",
     orderDate: "24/12/2026 10:00",
     paidDate: "24/12/2026 10:15",
+    phoneCall: "2250172123328",
     phoneWhatsapp: "2250172123328",
     theme: { orange: "#123456" }
   }, options || {});
   return context.window.MMReceiptSVG.create(order, settings);
 }
 
-test("generates a square SVG receipt with the brand, payment details, logo, and custom palette", function () {
+test("generates a fixed-size landscape SVG receipt matching the reference layout", function () {
   var svg = createReceipt();
-  assert.match(svg, /width="1080" height="1080" viewBox="0 0 1080 1080"/);
+  assert.match(svg, /width="187\.9mm" height="112\.2mm" viewBox="0 0 710 424"/);
   assert.match(svg, /data:image\/png;base64,AA==/);
   assert.match(svg, /#123456/);
   assert.match(svg, /REÇU DE PAIEMENT/);
-  assert.match(svg, /RÉFÉRENCE/);
+  assert.match(svg, /Référence/);
+  assert.match(svg, /Date : 24\/12\/2026 10:15/);
   assert.match(svg, /Aminata K\./);
   assert.match(svg, /Cracky x 5/);
-  assert.match(svg, /1[\u00a0\u202f]500 FCFA/);
+  assert.match(svg, /1[\u00a0\u202f]500/);
+  assert.match(svg, /FCFA/);
   assert.match(svg, /WhatsApp : \+225 01 72 12 33 28/);
+  assert.match(svg, /Signature \/ cachet/);
+  assert.match(svg, /y="414"[^>]*>MERCI POUR VOTRE CONFIANCE/);
+  assert.doesNotMatch(svg, /<rect x="2" y="396" width="706" height="26"/);
   assert.match(svg, /PAYÉ/);
 });
 
@@ -52,15 +58,14 @@ test("escapes customer and item text before placing it in SVG", function () {
   assert.doesNotMatch(svg, /<script>|<img/);
 });
 
-test("expands its square canvas to keep long item details inside the receipt", function () {
+test("keeps the print size fixed and reports when details exceed the receipt", function () {
+  var svg = createReceipt({ items: "Cracky x 5\nArachides grillées x 2" });
+  assert.match(svg, /width="187\.9mm" height="112\.2mm" viewBox="0 0 710 424"/);
+
   var details = Array(40).fill("Produit local quantité 12 prix 500 FCFA").join("\n");
-  var svg = createReceipt({ items: details });
-  var dimensions = svg.match(/width="(\d+)" height="(\d+)" viewBox="0 0 (\d+) (\d+)"/);
-  assert.ok(dimensions);
-  assert.equal(dimensions[1], dimensions[2]);
-  assert.equal(dimensions[3], dimensions[4]);
-  assert.ok(Number(dimensions[1]) > 1080);
-  assert.match(svg, /Produit local quantité 12 prix 500 FCFA/);
+  assert.throws(function () {
+    createReceipt({ items: details });
+  }, /capacité du reçu imprimable/);
 });
 
 test("requires an embedded logo so the downloaded SVG remains self-contained", function () {

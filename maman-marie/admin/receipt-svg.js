@@ -53,29 +53,29 @@
     return lines.length ? lines : ["—"];
   }
 
-  function layout(size, customer, items) {
-    var maxCharacters = Math.max(48, Math.floor((size - 168) / 12));
-    var customerLines = wrap(customer, maxCharacters);
-    var itemLines = wrap(items, maxCharacters);
-    var itemStart = 660 + (customerLines.length - 1) * 26;
-    var totalY = itemStart + itemLines.length * 30 + 22;
-    var footerY = totalY + 132;
-    return {
-      customerLines: customerLines,
-      itemLines: itemLines,
-      itemStart: itemStart,
-      totalY: totalY,
-      footerY: footerY,
-      requiredSize: footerY + 142
-    };
+  function text(x, y, value, size, fill, weight, anchor, letterSpacing, maxWidth, italic) {
+    var stringValue = String(value == null ? "" : value);
+    var fit = maxWidth && stringValue.length * size * 0.6 > maxWidth
+      ? " textLength=\"" + maxWidth + "\" lengthAdjust=\"spacingAndGlyphs\""
+      : "";
+    return "<text x=\"" + x + "\" y=\"" + y + "\" fill=\"" + escapeXml(fill) +
+      "\" font-family=\"" + (italic ? "Georgia, serif" : "Arial, sans-serif") +
+      "\" font-size=\"" + size + "\" font-weight=\"" + weight +
+      "\" text-anchor=\"" + (anchor || "start") + "\"" +
+      (italic ? " font-style=\"italic\"" : "") +
+      (letterSpacing ? " letter-spacing=\"" + letterSpacing + "\"" : "") +
+      fit + ">" + escapeXml(stringValue) + "</text>";
   }
 
-  function text(x, y, value, size, fill, weight, anchor, letterSpacing) {
-    return "<text x=\"" + x + "\" y=\"" + y + "\" fill=\"" + escapeXml(fill) +
-      "\" font-family=\"Arial, sans-serif\" font-size=\"" + size + "\" font-weight=\"" + weight +
-      "\" text-anchor=\"" + (anchor || "start") + "\"" +
-      (letterSpacing ? " letter-spacing=\"" + letterSpacing + "\"" : "") +
-      ">" + escapeXml(value) + "</text>";
+  function dottedLine(x1, x2, y, stroke) {
+    return "<line x1=\"" + x1 + "\" y1=\"" + y + "\" x2=\"" + x2 + "\" y2=\"" + y +
+      "\" stroke=\"" + stroke + "\" stroke-width=\"1.5\" stroke-dasharray=\"1 4\" stroke-linecap=\"round\"/>";
+  }
+
+  function formatPhone(value) {
+    var digits = String(value || "").replace(/\D/g, "");
+    if (!/^\d{8,15}$/.test(digits)) return value || "Non renseigné";
+    return "+" + digits.slice(0, 3) + " " + digits.slice(3).replace(/(\d{2})(?=\d)/g, "$1 ").trim();
   }
 
   function create(order, options) {
@@ -91,113 +91,70 @@
     var orangeDark = color(theme, "orangeDark");
     var reference = "#" + String(order.id == null ? "" : order.id);
     var customerName = order.customer_name || "Client non renseigné";
-    var currentLayout = layout(1080, customerName, order.items);
-    var size = 1080;
-
-    if (currentLayout.requiredSize > size) {
-      var low = size;
-      var high = currentLayout.requiredSize;
-      while (low < high) {
-        var middle = Math.floor((low + high) / 2);
-        if (layout(middle, customerName, order.items).requiredSize <= middle) high = middle;
-        else low = middle + 1;
-      }
-      size = high;
-      currentLayout = layout(size, customerName, order.items);
+    var itemLines = wrap(order.items, 84);
+    if (itemLines.length > 3) {
+      throw new Error("Les articles dépassent la capacité du reçu imprimable. Réduisez leur description avant le téléchargement.");
     }
 
-    var cardX = 32;
-    var cardWidth = size - cardX * 2;
-    var contentX = 64;
-    var contentWidth = size - contentX * 2;
-    var metadataGap = 12;
-    var metadataWidth = (contentWidth - metadataGap * 2) / 3;
-    var customerNameY = 518;
-    var customerPhoneY = customerNameY + (currentLayout.customerLines.length - 1) * 26 + 34;
-    var customerHeight = customerPhoneY + 24 - 454;
-    var logoX = 82;
-    var logoY = 78;
-    var center = size / 2;
-    var total = new Intl.NumberFormat("fr-FR").format(order.total_cfa) + " FCFA";
-    var phone = "";
-    if (/^\d{8,15}$/.test(options.phoneWhatsapp || "")) {
-      phone = "+" + options.phoneWhatsapp.slice(0, 3) + " " +
-        options.phoneWhatsapp.slice(3).replace(/(\d{2})(?=\d)/g, "$1 ").trim();
-    }
+    var amount = new Intl.NumberFormat("fr-FR").format(order.total_cfa);
+    var businessPhone = formatPhone(options.phoneCall);
+    var whatsapp = formatPhone(options.phoneWhatsapp);
+    var customerPhone = order.customer_phone || "Non renseigné";
     var svg = [
       "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
-      "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + size + "\" height=\"" + size +
-        "\" viewBox=\"0 0 " + size + " " + size + "\" role=\"img\" aria-labelledby=\"receipt-title receipt-desc\">",
+      "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"187.9mm\" height=\"112.2mm\" viewBox=\"0 0 710 424\" role=\"img\" aria-labelledby=\"receipt-title receipt-desc\">",
       "<title id=\"receipt-title\">" + escapeXml("Reçu de paiement " + reference + " — Les collations de Maman Tokpa") + "</title>",
-      "<desc id=\"receipt-desc\">Reçu carré de paiement confirmé, avec le client, les articles et le total payé.</desc>",
+      "<desc id=\"receipt-desc\">Reçu de paiement rectangulaire au format imprimé 187,9 × 112,2 mm, avec les coordonnées, le client, les articles et le total payé.</desc>",
       "<defs>",
-      "<clipPath id=\"receipt-logo-clip\"><circle cx=\"" + (logoX + 58) + "\" cy=\"" + (logoY + 58) + "\" r=\"51\"/></clipPath>",
-      "<filter id=\"receipt-shadow\" x=\"-10%\" y=\"-10%\" width=\"120%\" height=\"130%\"><feDropShadow dx=\"0\" dy=\"12\" stdDeviation=\"14\" flood-color=\"" + cocoa + "\" flood-opacity=\".18\"/></filter>",
+      "<clipPath id=\"receipt-logo-clip\"><circle cx=\"177\" cy=\"43\" r=\"19\"/></clipPath>",
       "</defs>",
-      "<rect width=\"" + size + "\" height=\"" + size + "\" fill=\"" + cream + "\"/>",
-      "<rect x=\"" + cardX + "\" y=\"" + cardX + "\" width=\"" + cardWidth + "\" height=\"" + cardWidth + "\" rx=\"38\" fill=\"#fffaf0\" stroke=\"" + yellow + "\" stroke-width=\"3\" filter=\"url(#receipt-shadow)\"/>",
-      "<rect x=\"" + cardX + "\" y=\"" + cardX + "\" width=\"" + cardWidth + "\" height=\"220\" rx=\"36\" fill=\"" + cocoa + "\"/>",
-      "<rect x=\"" + cardX + "\" y=\"200\" width=\"" + cardWidth + "\" height=\"52\" fill=\"" + cocoa + "\"/>",
-      "<path d=\"M 32 32 H 330 C 230 76 135 156 32 250 Z\" fill=\"" + orange + "\"/>",
-      "<path d=\"M 32 238 C 112 155 189 89 275 51\" fill=\"none\" stroke=\"" + yellow + "\" stroke-width=\"5\" opacity=\".92\"/>",
-      "<circle cx=\"" + (logoX + 58) + "\" cy=\"" + (logoY + 58) + "\" r=\"57\" fill=\"" + cream + "\" stroke=\"" + yellow + "\" stroke-width=\"5\"/>",
-      "<image href=\"" + escapeXml(options.logoDataUri) + "\" x=\"" + (logoX + 7) + "\" y=\"" + (logoY + 7) +
-        "\" width=\"102\" height=\"102\" preserveAspectRatio=\"xMidYMid meet\" clip-path=\"url(#receipt-logo-clip)\"/>",
-      text(230, 98, "LES COLLATIONS DE", 18, yellow, 700, "start", "2"),
-      text(230, 148, "MAMAN TOKPA", 38, cream, 700),
-      text(230, 187, "ABIDJAN · CÔTE D’IVOIRE", 16, cream, 500, "start", "1"),
-      "<rect x=\"" + (size - 232) + "\" y=\"78\" width=\"160\" height=\"58\" rx=\"29\" fill=\"" + yellow + "\"/>",
-      text(size - 152, 115, "PAYÉ", 23, cocoa, 700, "middle", "1"),
-      text(contentX, 302, "REÇU DE PAIEMENT", 29, cocoa, 700, "start", "1.5"),
-      text(contentX, 328, "Preuve de règlement de votre commande", 17, "#62584f", 400),
-      "<line x1=\"" + contentX + "\" y1=\"341\" x2=\"" + (size - contentX) + "\" y2=\"341\" stroke=\"" + yellow + "\" stroke-width=\"3\"/>"
+      "<rect width=\"710\" height=\"424\" fill=\"" + cream + "\"/>",
+      "<rect x=\"1.5\" y=\"1.5\" width=\"707\" height=\"421\" fill=\"#fffaf0\" stroke=\"" + orange + "\" stroke-width=\"3\"/>",
+      "<path d=\"M 2 2 H 184 C 102 28 43 83 2 158 Z\" fill=\"" + cocoa + "\"/>",
+      "<path d=\"M 2 145 C 40 75 99 22 176 2\" fill=\"none\" stroke=\"" + yellow + "\" stroke-width=\"5\"/>",
+      "<circle cx=\"177\" cy=\"43\" r=\"22\" fill=\"" + cream + "\" stroke=\"" + yellow + "\" stroke-width=\"3\"/>",
+      "<image href=\"" + escapeXml(options.logoDataUri) + "\" x=\"158\" y=\"24\" width=\"38\" height=\"38\" preserveAspectRatio=\"xMidYMid meet\" clip-path=\"url(#receipt-logo-clip)\"/>",
+      text(215, 37, "LES COLLATIONS DE", 10, orangeDark, 700, "start", "1.2"),
+      text(215, 61, "MAMAN TOKPA", 21, orangeDark, 700, "start", "0.5"),
+      text(215, 78, "ABIDJAN · CÔTE D’IVOIRE", 9, cocoa, 500, "start", "0.7"),
+      text(55, 101, "ADRESSE DE LA BOUTIQUE", 9, orangeDark, 700, "start", "0.5"),
+      text(55, 114, "Abidjan, Côte d’Ivoire", 9, cocoa, 500),
+      text(55, 127, "WhatsApp : " + whatsapp, 8, cocoa, 500, "start", "", 220),
+      text(655, 101, "CONTACT VENDEUSE", 9, orangeDark, 700, "end", "0.5"),
+      text(655, 114, "Téléphone : " + businessPhone, 8, cocoa, 500, "end", "", 225),
+      text(655, 127, "WhatsApp : " + whatsapp, 8, cocoa, 500, "end", "", 225),
+      "<rect x=\"260\" y=\"145\" width=\"190\" height=\"30\" rx=\"15\" fill=\"" + orangeDark + "\"/>",
+      text(355, 165, "REÇU DE PAIEMENT", 14, cream, 700, "middle", "0.5", 170),
+      text(650, 166, "Date : " + options.paidDate, 12, cocoa, 500, "end", "", 230, true),
+      text(55, 203, "Reçu de :", 14, cocoa, 500, "start", "", 88, true),
+      text(145, 203, customerName, 14, cocoa, 500, "start", "", 505, true),
+      dottedLine(145, 655, 209, "#8f8170"),
+      text(55, 235, "Référence :", 12, cocoa, 500, "start", "", 75, true),
+      text(132, 235, reference, 12, cocoa, 500, "start", "", 185, true),
+      text(405, 235, "Statut :", 12, cocoa, 500, "start", "", 58, true),
+      text(465, 235, "PAYÉ", 12, orangeDark, 700, "start", "", 175, true),
+      dottedLine(55, 655, 241, "#8f8170"),
+      text(55, 264, "Téléphone :", 12, cocoa, 500, "start", "", 82, true),
+      text(140, 264, customerPhone, 12, cocoa, 500, "start", "", 215, true),
+      text(385, 264, "Date commande :", 12, cocoa, 500, "start", "", 100, true),
+      text(489, 264, options.orderDate, 11, cocoa, 500, "start", "", 166, true),
+      text(55, 291, "Articles / détails :", 12, cocoa, 500, "start", "", 100, true)
     ];
 
-    [
-      ["RÉFÉRENCE", reference],
-      ["DATE DE COMMANDE", options.orderDate],
-      ["PAIEMENT REÇU", options.paidDate]
-    ].forEach(function (entry, index) {
-      var x = contentX + index * (metadataWidth + metadataGap);
-      svg.push(
-        "<rect x=\"" + x + "\" y=\"354\" width=\"" + metadataWidth + "\" height=\"88\" rx=\"15\" fill=\"" + cream + "\" stroke=\"#e6d6a8\" stroke-width=\"2\"/>",
-        text(x + 18, 382, entry[0], 13, "#62584f", 700, "start", ".7"),
-        text(x + 18, 418, entry[1], 17, cocoa, 700)
-      );
-    });
-
-    svg.push(
-      "<rect x=\"" + contentX + "\" y=\"454\" width=\"" + contentWidth + "\" height=\"" + customerHeight +
-        "\" rx=\"18\" fill=\"" + cream + "\" stroke=\"#e6d6a8\" stroke-width=\"2\"/>",
-      "<rect x=\"" + contentX + "\" y=\"454\" width=\"8\" height=\"" + customerHeight + "\" rx=\"4\" fill=\"" + orange + "\"/>",
-      text(88, 486, "CLIENT", 14, orangeDark, 700, "start", "1.2")
-    );
-    currentLayout.customerLines.forEach(function (line, index) {
-      svg.push(text(88, customerNameY + index * 26, line, 22, cocoa, 700));
+    itemLines.forEach(function (line, index) {
+      svg.push(text(162, 291 + index * 14, line, 11, cocoa, 400, "start", "", 492, true));
     });
     svg.push(
-      text(88, customerPhoneY, "WhatsApp : " + (order.customer_phone || "Non renseigné"), 17, "#62584f", 500),
-      text(contentX, currentLayout.itemStart - 40, "ARTICLES / DÉTAILS", 18, cocoa, 700, "start", ".7"),
-      "<line x1=\"" + contentX + "\" y1=\"" + (currentLayout.itemStart - 25) + "\" x2=\"" +
-        (size - contentX) + "\" y2=\"" + (currentLayout.itemStart - 25) + "\" stroke=\"#e6d6a8\" stroke-width=\"2\"/>"
+      dottedLine(55, 655, 327, "#8f8170"),
+      "<rect x=\"55\" y=\"344\" width=\"242\" height=\"40\" fill=\"#fffaf0\" stroke=\"" + orangeDark + "\" stroke-width=\"2\"/>",
+      "<rect x=\"55\" y=\"344\" width=\"58\" height=\"40\" fill=\"" + orangeDark + "\"/>",
+      text(84, 369, "FCFA", 10, cream, 700, "middle", "0.2"),
+      text(123, 370, amount, 15, cocoa, 700, "start", "", 162),
+      "<line x1=\"480\" y1=\"355\" x2=\"655\" y2=\"355\" stroke=\"" + cocoa + "\" stroke-width=\"1.5\"/>",
+      text(567, 375, "Signature / cachet", 12, cocoa, 500, "middle", "", 175, true),
+      "<line x1=\"2\" y1=\"396\" x2=\"708\" y2=\"396\" stroke=\"" + yellow + "\" stroke-width=\"3\"/>",
+      text(355, 414, "MERCI POUR VOTRE CONFIANCE", 11, cocoa, 700, "middle", "1", 340)
     );
-
-    currentLayout.itemLines.forEach(function (line, index) {
-      svg.push(text(contentX + 12, currentLayout.itemStart + index * 30, "• " + line, 20, cocoa, 400));
-    });
-
-    svg.push(
-      "<rect x=\"" + contentX + "\" y=\"" + currentLayout.totalY + "\" width=\"" + contentWidth +
-        "\" height=\"96\" rx=\"20\" fill=\"" + cocoa + "\"/>",
-      "<rect x=\"" + contentX + "\" y=\"" + currentLayout.totalY + "\" width=\"10\" height=\"96\" rx=\"5\" fill=\"" + orange + "\"/>",
-      text(contentX + 30, currentLayout.totalY + 40, "TOTAL PAYÉ", 16, cream, 700, "start", "1"),
-      text(size - contentX - 28, currentLayout.totalY + 67, total, 30, yellow, 700, "end"),
-      "<line x1=\"" + contentX + "\" y1=\"" + currentLayout.footerY + "\" x2=\"" +
-        (size - contentX) + "\" y2=\"" + currentLayout.footerY + "\" stroke=\"" + yellow + "\" stroke-width=\"3\"/>",
-      text(center, currentLayout.footerY + 36, "MERCI POUR VOTRE CONFIANCE", 18, orangeDark, 700, "middle", "1"),
-      text(center, currentLayout.footerY + 68, "Les collations de Maman Tokpa · Abidjan", 16, "#62584f", 500, "middle")
-    );
-    if (phone) svg.push(text(center, currentLayout.footerY + 98, "WhatsApp : " + phone, 15, "#62584f", 500, "middle"));
     svg.push("</svg>");
     return svg.join("");
   }

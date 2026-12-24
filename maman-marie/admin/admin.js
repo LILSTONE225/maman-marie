@@ -359,6 +359,7 @@
         var svg = window.MMReceiptSVG.create(order, {
           logoDataUri: logoDataUri,
           theme: cfg.theme,
+          phoneCall: cfg.phoneCall,
           phoneWhatsapp: cfg.phoneWhatsapp,
           orderDate: formatOrderDate(order.created_at),
           paidDate: formatOrderDate(order.paid_at)
